@@ -1,4 +1,27 @@
 /*@ Internet Message Format (RFC 733 / 822 -> 2822 -> 5322+6854) parser.
+
+FIXME - restartability - parse_one_only - link_(in|out)_node(head**,node*)
+	- generate "sequence" (5322 token-type of what is parsed) as we go.
+	  add mode bit that says sequence should be tested
+	  if set, after parsing is done, check the sequence to whether it matches an exact path
+          as is allowed by RFC5322.
+	-- maybe add an state that THEN says that the result is not strictly conforming to the RFc,
+	  but requires a Postel parser
+	-- maybe add a state that denotes usage of OBSOLETE things
+	- document what the return value says: if we saw say three different minor RELAX-handled flaws as we went wiith
+	  a four result nodes result, does the return value include these three different flaws?
+	  what does it say, really?
+	- i want that each result states
+		- where parsing started, inc WSP
+		- where parsing MEAT started
+		- where parsing MEAT stopped
+		- where parsing stopped, after WSP
+
+- stop_early must not imply an address is parserd <> dkim-sign
+		if you parse a group start without address, still stop!
+
+
+
  *
  * Copyright (c) 2024 - 2026 Steffen Nurpmeso <steffen@sdaoden.eu>.
  * SPDX-License-Identifier: ISC
@@ -194,10 +217,10 @@ struct su_imf_shtok;
  * "When interpreting addresses, the route portion SHOULD be ignored".
  * }\li{
  * In order to accommodate that "3.2.2. Folding White Space and Comments" allows \c{CFWS} rather freely,
- * Postel'ize that and allow it practically everywhere.
+ * Postel'izes that and allows it practically everywhere.
  * (To note standards like DMARC etc allow it in all portions of K=V, different to MIME RFC 2025.
  * }\li{
- * \c{obs-qp} and \c{obs-utext} are supported only WITHOUT NUL.
+ * \c{obs-qp} and \c{obs-utext} are supported only \em{without} \NUL.
  * }}
  *
  * \head2{RFC 5322 Message-Id, RFC 2045 Content-ID}
@@ -303,8 +326,8 @@ enum su_imf_state BITENUM_SPEC(u32){
 	 * Related to \r{su_imf_addr::imfa_domain} and \r{su_imf_msgid::imfmi_id_right}. */
 	su_IMF_STATE_DOMAIN_LITERAL = 1u<<14,
 	su_IMF_STATE_GROUP = 1u<<15, /*!< Belongs to an address group (that maybe starts and/or ends). */
-	su_IMF_STATE_GROUP_START = 1u<<16, /*!< Group start. */
-	su_IMF_STATE_GROUP_END = 1u<<17, /*!< Group end. */
+	su_IMF_STATE_GROUP_START = 1u<<16, /*!< Address group start here. */
+	su_IMF_STATE_GROUP_END = 1u<<17, /*!< Address group (effectively) ends here. */
 	su_IMF_STATE_GROUP_EMPTY = 1u<<18, /*!< Group without address, for example \c{Undisclosed recipients:;}. */
 
 	su_IMF_STATE_SEMICOLON = 1u<<21, /*!< With \r{su_IMF_MODE_TOK_SEMICOLON}, a semicolon was seen. */
@@ -324,6 +347,12 @@ enum su_imf_state BITENUM_SPEC(u32){
 
 /*! Shares bit range with \r{su_imf_mode} and \r{su_imf_state}. */
 enum su_imf_err BITENUM_SPEC(u32){
+
+/*
+FIXME we need special SEPARATOR_ERROR (mostly for after group ; mssing ,  , make it RELAXable since content_error
+attached to next node, and that could be bug free other than that
+*/
+
 	su_IMF_ERR_GROUP_DISPLAY_NAME_EMPTY = 1u<<24, /*!< Address group display-name must not be empty, but is. */
 	su_IMF_ERR_DISPLAY_NAME_DOT = 1u<<25, /*!< \c{.} in display-name, no \r{su_IMF_MODE_DISPLAY_NAME_DOT}. */
 	su_IMF_ERR_DQUOTE = 1u<<26, /*!< Quoted-string \c{".."} content invalid, or quote not closed. */
@@ -361,9 +390,17 @@ enum su_imf_c_class BITENUM_SPEC(u32){
 	su_IMF_C_SP = 1u<<13
 };
 
-/*! Parsed \c{address-list} structure; all buffers are accessible and \NUL terminated. */
+/*! Parsed \c{address-list} structure; all result buffers are accessible and \NUL terminated.
+ * FIXME \c{address-list}, \c{group}s with \c{mailbox-list}, etc
+ */
 struct su_imf_addr{
-	struct su_imf_addr *imfa_next; /*!< In case of \c{address-list}, \c{group}s with \c{mailbox-list}, etc. */
+	struct su_imf_addr *imfa_last; /* Last node: ring for fast pushing */
+	struct su_imf_addr *imfa_next; /*!< Address/xy after this one or \NIL. */
+	u32 imfa_parse_start; /*!< Offset where parsing in data input started for this output. */
+	/*! Length of input data parsed for this output.
+	 * \remarks{The \r{su_IMF_STATE_GROUP_END} bit does not imply that the group-ending semicolon was seen in the
+	 * parsed range; it merely signals the effective group end.} */
+	u32 imfa_parse_len;
 	char *imfa_group_display_name; /*!< Only with \r{su_IMF_STATE_GROUP_START}. */
 	char *imfa_display_name; /*!< Any display-name content, joined together. */
 	char *imfa_locpar; /*!< Local part of address. */
@@ -403,6 +440,11 @@ struct su_imf_shtok{
 
 EXPORT_DATA u16 const su__imf_c_tbl[su__IMF_TABLE_SIZE + 1];
 
+#if DVLOR(1, 0)
+EXPORT_DATA uz const su__imf_addr_mask_goal;
+EXPORT_DATA uz su__imf_addr_mask;
+#endif
+
 /*! Create a snap for the bag type \r{IMF} uses; see \r{su_imf_parse_addr_header()}. */
 INLINE void *su_imf_snap_create(struct su_mem_bag *membp){
 	ASSERT_RET(membp != NIL, NIL);
@@ -428,7 +470,13 @@ INLINE void su_imf_snap_gut(struct su_mem_bag *membp, void *snap){
 /*! Parse an (possibly multiline) \c{address-list} header field body.
  * (Since RFC 6854 updated RFC 5322 this covers all address-related fields of IMF.)
  *
- * Stores a result list in \a{*app}, or \NIL if nothing can be parsed.
+ * Stores/Appends a result list in/to \a{*app}, which must be \NIL on first invocation.
+ * (Internally managed as ring, so appending is fast.)
+
+FIXME
+F*
+
+ , or \NIL if nothing can be parsed.
  * A result without any data is not produced.
  * Results may contain \c{IMF_ERR_} entries with \r{su_IMF_MODE_RELAX}, or according to \c{IMF_MODE_*}.
  * If \a{endptr_or_nil} is set it will point to where parsing stopped (points to \NUL but in error cases).
@@ -499,11 +547,11 @@ SINLINE boole su_imf_c_DIGIT(char c) {return a_X(c, su_IMF_C_DIGIT);}
 SINLINE boole su_imf_c_VCHAR(char c) {return a_X(c, su_IMF_C_VCHAR);}
 /*! \_ */
 SINLINE boole su_imf_c_atext(char c) {return a_X(c, su_IMF_C_ATEXT);}
-/*! \_ */
+/*! \remarks{This does \em{not} include \c{obs-ctext}!} */
 SINLINE boole su_imf_c_ctext(char c) {return a_X(c, su_IMF_C_CTEXT);}
-/*! \_ */
+/*! \remarks{This does \em{not} include \c{obs-dtext}!} */
 SINLINE boole su_imf_c_dtext(char c) {return a_X(c, su_IMF_C_DTEXT);}
-/*! \_ */
+/*! \remarks{This does \em{not} include \c{obs-qtext}!} */
 SINLINE boole su_imf_c_qtext(char c) {return a_X(c, su_IMF_C_QTEXT);}
 /*! \_ */
 SINLINE boole su_imf_c_special(char c) {return a_X(c, su_IMF_C_SPECIAL);}
@@ -526,9 +574,11 @@ SINLINE boole su_imf_c_WSP(char c) {return (a_X(c, su_IMF_C_SP | su_IMF_C_HT));}
 /*! Any of \r{su_imf_c_SP()}, \r{su_imf_c_HT()}, \r{su_imf_c_LF()} or \r{su_imf_c_CR()}. */
 SINLINE boole su_imf_c_ANY_WSP(char c) {return (a_X(c, su_IMF_C_SP | su_IMF_C_HT | su_IMF_C_LF | su_IMF_C_CR));}
 
-/*! Is \a{c2} a valid second byte of a RFC 5322 quoted-pair? */
+/*! Is \a{c2} a valid second byte of a RFC 5322 quoted-pair?
+ * \remarks{This does \em{not} include \c{obs-qp}!} */
 SINLINE boole su_imf_c_quoted_pair_c2(char c2){ /* NIL unsupported (manual) */
-	return (a_X(c2, su_IMF_C_VCHAR | su_IMF_C_SP | su_IMF_C_HT | su_IMF_C_NO_WS_CTL | su_IMF_C_LF | su_IMF_C_CR));
+	return (a_X(c2, su_IMF_C_VCHAR | su_IMF_C_SP | su_IMF_C_HT
+		/*| su_IMF_C_NO_WS_CTL | su_IMF_C_LF | su_IMF_C_CR*/));
 }
 
 #undef a_X
@@ -568,8 +618,16 @@ public:
 	public:
 		~addr(void) {}
 
+		addr *last(void) const {return S(addr*,imfa_last);}
+
 		/*! \r{su_imf_addr::imfa_next} */
 		addr *next(void) const {return S(addr*,imfa_next);}
+
+		/*! \r{su_imf_addr::imfa_parse_start} */
+		u32 parse_start(void) const {return imfa_parse_start;}
+
+		/*! \r{su_imf_addr::imfa_parse_len} */
+		u32 parse_len(void) const {return imfa_parse_len;}
 
 		/*! \r{su_imf_addr::imfa_mse} */
 		u32 mse(void) const {return imfa_mse;}
