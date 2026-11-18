@@ -836,7 +836,7 @@ enables header field editing and
 .Va fullnames
 avoids address skinning, when
 .Ic reply Ns
-ing responded messages are
+ing responded messages are configurably
 .Va quote Ns
 d, prefixed with a non-standard
 .Va indentprefix ,
@@ -12544,7 +12544,7 @@ the
 selection will be included in the quote, in
 .Ic headerorder ;
 .Ql allbodies
-embeds the (body) contents of all MIME parts, and
+embeds the (textual body) contents of all MIME parts, and
 .Ql allheaders
 also includes all header fields.
 The quoted message will be enclosed by the expansions of
