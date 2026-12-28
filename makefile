@@ -20,8 +20,8 @@ SHELL = /bin/sh
 .WAIT: # Luckily BSD make supports specifying this as target, too
 
 ohno: build
-tangerine: config .WAIT build .WAIT test .WAIT install
-citron: config .WAIT build .WAIT install
+tangerine: all .WAIT test .WAIT install
+citron: all .WAIT install
 all: config .WAIT build
 
 config:
