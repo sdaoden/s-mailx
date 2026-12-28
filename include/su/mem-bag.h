@@ -97,7 +97,7 @@ struct su_mem_bag{
 	struct su_mem_bag *mb_top; /* Stacktop (outermost object only) */
 	struct su_mem_bag *mb_outer; /* Outer object in stack */
 	struct su_mem_bag *mb_outer_save;
-	u32 mb_bsz; /* Pool size available to users.. */
+	u32 mb_bsz; /*!< Pool size available to users. */
 	u32 mb_bsz_wo_gap; /* ..less some GAP */
 #ifdef su_HAVE_MEM_BAG_AUTO
 	sz mb_auto_snap_recur;
@@ -114,9 +114,9 @@ struct su_mem_bag{
 EXPORT struct su_mem_bag *su__mem_bag_reset(struct su_mem_bag *self, boole quiet);
 
 /*! \a{bsz} is a buffer size hint used to space memory chunk pool buffers,
- * which thus also defines the maximum size of chunks which are served (less some internal management overhead).
- * If \a{bsz} is 0 then two pages (\r{su_PAGE_SIZE}) are used (to accommodate the use case of page allocations),
- * otherwise it is cramped to some internal limits (currently 1 KB / 10 MB).
+ * therefore, less some management overhead, defines the maximum size of chunks which are served.
+ * If \a{bsz} is 0 then two pages (\r{su_PAGE_SIZE}) are used (to accommodate the use case of single page
+ * allocations), otherwise it is cramped to some internal limits (currently 1 KB / 10 MB).
  *
  * Memory bags can serve chunks larger than what pools can handle, but these need special treatment,
  * and thus counteract the idea of a pool: their occurrence is logged with \r{su_HAVE_DEBUG}.
@@ -392,6 +392,9 @@ public:
 
 	/*! \cd{su_mem_bag_reset()} */
 	mem_bag &reset(void) {SELFTHIS_RET(su_mem_bag_reset(this));}
+
+	/*! \cd{su_mem_bag::mb_bsz} */
+	uz buffer_size(void) const {return mb_bsz;}
 
 	/*! \cd{su_mem_bag_push()} */
 	mem_bag &push(mem_bag &that_one) {SELFTHIS_RET(su_mem_bag_push(this, &that_one));}

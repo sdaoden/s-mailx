@@ -4286,6 +4286,12 @@ a_mem_bag(void){ // TODO only instantiation test yet
 	mem_bag *mb;
 
 	mb = su_NEW(mem_bag);
+	uz bsz = mb->fixate().reset().buffer_size();
+	su_DEL(mb);
+	mb = su_NEW(mem_bag)(0);
+
+	if(mb->buffer_size() != bsz)
+		a_ERR();
 
 # ifdef su_HAVE_MEM_BAG_AUTO
 	mb->auto_allocate(10);

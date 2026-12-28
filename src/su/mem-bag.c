@@ -315,8 +315,7 @@ su_mem_bag_create(struct su_mem_bag *self, uz bsz){
 
 	if(bsz == 0)
 		bsz = su_PAGE_SIZE * 2;
-	else
-		bsz = CLIP(bsz, a_MEMBAG_BSZ_LOWER, a_MEMBAG_BSZ_UPPER);
+	bsz = CLIP(bsz, a_MEMBAG_BSZ_LOWER, a_MEMBAG_BSZ_UPPER);
 	bsz -= a_MEMBAG_BSZ_BASE;
 	self->mb_bsz = S(u32,bsz);
 	bsz -= a_MEMBAG_BSZ_GAP;
@@ -616,8 +615,9 @@ jhave_pool:;
 			struct su__mem_bag_auto_huge *mbahp;
 
 			DBGX( su_log_write(su_LOG_DEBUG,
-				"su_mem_bag_auto_allocate(): huge: " "%" PRIuZ " bytes from %s:%" PRIu32,
-				size  su_DVL_LOC_ARGS_USE); )
+				"su_mem_bag_auto_allocate(): too large for cache: %"
+					PRIuZ " bytes (>%" PRIuZ ") from %s:%" PRIu32,
+				size, self->mb_bsz su_DVL_LOC_ARGS_USE); )
 
 			mbahp = S(struct su__mem_bag_auto_huge*,su_ALLOCATE_LOC(
 					VSTRUCT_SIZEOF(struct su__mem_bag_auto_huge,mbah_buf) + chunksz,
@@ -733,8 +733,9 @@ su_mem_bag_lofi_allocate(struct su_mem_bag *self, uz size, uz no, BITENUM(u32,su
 			realsz = ALIGN_Z(size);
 			DBGX( if(realsz > self->mb_bsz)
 				su_log_write(su_LOG_DEBUG,
-					"su_mem_bag_lofi_allocate(): huge: %" PRIuZ " bytes from %s:%" PRIu32,
-					size su_DVL_LOC_ARGS_USE); )
+					"su_mem_bag_lofi_allocate(): too large for cache: %"
+						PRIuZ " bytes (>%" PRIuZ ") from %s:%" PRIu32,
+					size, self->mb_bsz su_DVL_LOC_ARGS_USE); )
 			isheap = (a_MEMBAG_HULL || realsz > self->mb_bsz);
 			chunksz = ALIGN_Z(VSTRUCT_SIZEOF(struct su__mem_bag_lofi_chunk, mblc_buf)
 					) + (isheap ? sizeof(up) : realsz);
