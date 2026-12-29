@@ -1350,7 +1350,7 @@ a_amv_var_check_vips(enum a_amv_var_vip_mode avvm, enum okeys okey, char const *
 				n_poption &= ~n_PO_V_MASK;
 				n_poption |= i;
 				if(!(n_poption & n_PO_D))
-					su_log_set_level(su_LOG_INFO);
+					su_log_set_level((i & n_PO_VV) ? su_LOG_DEBUG : su_LOG_INFO);
 			}else
 				ok_vclear(verbose);
 			}break;
@@ -1364,7 +1364,8 @@ a_amv_var_check_vips(enum a_amv_var_vip_mode avvm, enum okeys okey, char const *
 			break;
 		case ok_b_debug:
 			n_poption &= ~n_PO_D;
-			su_log_set_level((n_poption & n_PO_V) ? su_LOG_INFO : n_LOG_LEVEL);
+			su_log_set_level((n_poption & n_PO_V) ? (n_poption & n_PO_VV) ? su_LOG_DEBUG : su_LOG_INFO
+				: n_LOG_LEVEL);
 			DBGX( if(!ok_blook(memdebug))
 				su_mem_set_conf(a_DEBUG_MEMCONF, FAL0); )
 			break;
