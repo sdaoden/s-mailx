@@ -1,5 +1,6 @@
-reproducible_build: Message had MIME errors: First RFC 2231 parameter value chunk number is not 0
+reproducible_build: Message had RFC 2231 MIME errors: first parameter value chunk number is not 0
+reproducible_build: Message had RFC 2231 MIME errors: first parameter value chunk number is not 0
+reproducible_build: Message had RFC 2231 MIME errors: parameter value chunks are not contiguous
 reproducible_build: Faulty RFC 2231 MIME parameter value: filename: invalid continuation sequence number
-reproducible_build: Near:  filename*998999999999999999999999999999="me-c-d"
-reproducible_build: Message had MIME errors: First RFC 2231 parameter value chunk number is not 0
-reproducible_build: Message had MIME errors: RFC 2231 parameter value chunks are not contiguous
+reproducible_build:    Near:  filename*500000000000="em";
+reproducible_build: Message had RFC 2231 MIME errors: duplicate sequence number
