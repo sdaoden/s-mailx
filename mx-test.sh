@@ -11,6 +11,7 @@
 : ${FS_TIME_RES:=1} # file-system time resolution
 : ${OSSL_NEWKEY_SPEC:=rsa:2048} # to avoid future "key too small"
 : ${OSSL_SMIME_SIGN_DIGEST:=sha256} # sha1|sha256|sha3-256|sha3-512
+: ${ADDARGS:=}
 
 ## -- >8 -- 8< -- ##
 
@@ -30,9 +31,14 @@
 # XXX UNTESTED some tests to fail (FD is rewound and thus will be dumped twice)
 MEMTESTER= #'valgrind --leak-check=full --log-file=.vl-%p '
 
-export OBJDIR JOBNO JOBWAIT JOBMON SKIPTEST UTF8_LOCALE HONOURS_READONLY_NOT FS_TIME_RES \
+export \
+	UTF8_LOCALE HONOURS_READONLY_NOT FS_TIME_RES \
+		OSSL_NEWKEY_SPEC OSSL_SMIME_SIGN_DIGEST ADDARGS \
+	\
+	OBJDIR JOBNO JOBWAIT JOBMON SKIPTEST \
 	KEEP_DATA NO_COLOUR \
 	ALL_TESTS_DUMPERR TEST_NO_CLEANUP \
+	\
 	MEMTESTER
 
 ## -- >8 -- 8< -- ##
@@ -163,7 +169,7 @@ fi
 ARGS='-:/ -Sdotlock-disable -Smta=test -Smta-bcc-ok -Smemdebug -Sstealthmua'
 	ARGS=$ARGS' -Smime-encoding=quoted-printable -Scharset-8bit=UTF-8 -Snosave'
 	ARGS=$ARGS' -Smailcap-disable -Smimetypes-load-control='
-ARGS="$ARGS $OKEY_BLTIN_ADAS"
+ARGS="$ARGS $OKEY_BLTIN_ADAS $ADDARGS"
 NOBATCH_ARGS=$ARGS' -Sexpandaddr'
 	ARGS=$ARGS' -Sexpandaddr=restrict -#'
 ADDARG_UNI=-Sttycharset=UTF-8
