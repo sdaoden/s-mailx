@@ -4,6 +4,7 @@
  *@ TODO   (Though it seems some mailers have problems without, especially boundary param?)
  *@ TODO - this should be rewritten as such; reread RFCs first ;>
  *@ TODO   Ie, param_create()'s clean_is_ascii argument could still use RFC 2231!!
+ *@ TODO - param_create() should return a list, or even (a list of) objects
  *
  * Copyright (c) 2016 - 2026 Steffen Nurpmeso <steffen@sdaoden.eu>.
  * SPDX-License-Identifier: ISC

@@ -12207,7 +12207,7 @@ This is a multi-part message in MIME format.
 --1
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: quoted-printable
-Content-Disposition: inline; filename*1="on"; filename*2="em";
+Content-Disposition: inline; filename*2="em"; du*0="a";du*1="b";	filename*1="on";
 
 fo
 --1
@@ -12252,7 +12252,7 @@ Content-Transfer-Encoding: quoted-printable
 
 fo
 --3
-Content-Type: text/plain; name*20="e"; name*18="m"; name*18="z"; name*14="n";name*16="o";
+Content-Type:text/plain;name*20="e";du*0="a";name*18="m";du*1="b";name*18="z";du*2="c";name*14="n";du*3="d";name*16="o";
 Content-Transfer-Encoding: 7bit
 Content-Disposition: inline;
 
@@ -12265,7 +12265,7 @@ _EOT
 		\\type 1 2 3
 		\\xit
 		' | $MAILX $ARGS -Rf ./t.inv > ./t4 2>$EX
-	ck 4 0 ./t4 '4208054771 885' '3379123107 535'
+	ck 4 0 ./t4 '2451879567 885' '3379123107 535'
 
 	t_epilog "$@"
 } #}}}

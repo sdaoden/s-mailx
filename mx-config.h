@@ -120,9 +120,8 @@
 #define MIME_LINELEN_RFC2047 76
 
 /* And MIME parameters which use RFC 2231 splitting, maximum recursion level.
- * Notes: some misread RFC 2231 and have (had) a limit of 10 (!), others 500:
- * our code was rewritten to use LOFI memory array, with soft size limit! */
-#define MIME_PARAM_RFC2231_LIMIT 500
+ * Notes: some misread RFC 2231 and have (had) a limit of 10 (!), others 500 */
+#define MIME_PARAM_RFC2231_LIMIT 999
 
 /* TODO PATH_MAX: fixed-size buffer is always wrong (think NFS) <> su_path! */
 /* POSIX 2008/Cor 1-2013 defines for
