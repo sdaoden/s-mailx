@@ -1374,7 +1374,7 @@ a_flthtml__onpipe(int signo){
 
 int
 mx_flthtml_process_main(void){
-	char buf[mx_BUFFER_SIZE];
+	char *buf;
 	struct mx_flthtml hf;
 	uz i;
 	int rv;
@@ -1383,6 +1383,7 @@ mx_flthtml_process_main(void){
 	a_flthtml__hadpipesig = FAL0;
 	safe_signal(SIGPIPE, &a_flthtml__onpipe);
 
+	buf = su_TALLOC(char, su_PAGE_SIZE * 2);
 	mx_flthtml_init(&hf);
 	mx_flthtml_reset(&hf, n_stdout);
 
@@ -1404,6 +1405,7 @@ mx_flthtml_process_main(void){
 		rv = 1;
 
 	mx_flthtml_destroy(&hf);
+	su_FREE(buf);
 
 	rv |= a_flthtml__hadpipesig;
 
@@ -1416,7 +1418,7 @@ mx_flthtml_init(struct mx_flthtml *self){
 	NYD_IN;
 
 	/* (Rather redundant though) */
-	su_mem_set(self, 0, sizeof *self);
+	STRUCT_ZERO(struct mx_flthtml, self);
 
 	NYD_OU;
 }
@@ -1445,7 +1447,7 @@ mx_flthtml_reset(struct mx_flthtml *self, FILE *f){
 	if(self->fh_line != NIL)
 		su_FREE(self->fh_line);
 
-	su_mem_set(self, 0, sizeof *self);
+	STRUCT_ZERO(struct mx_flthtml, self);
 
 	if(f != NIL){
 		char const *cp;

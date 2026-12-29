@@ -1034,12 +1034,14 @@ mx_mime_type_classify_fp(struct mx_mime_type_classify_fp_ctx *mtcfcp, FILE *fp){
 		goto jleave;
 	}else{
 		char *buf;
+		uz bsz;
 
-		buf = su_LOFI_ALLOC(mx_BUFFER_SIZE);
+		bsz = su_MEM_BAG_SELF->mb_bsz;
+		buf = su_LOFI_ALLOC(bsz);
 		for(;;){
 			uz i;
 
-			i = fread(buf, sizeof(buf[0]), mx_BUFFER_SIZE, fp);
+			i = fread(buf, sizeof(buf[0]), bsz, fp);
 			if(i == 0 && !feof(fp)){
 jioerr:
 				if(su_err_by_errno() == su_ERR_INTR)

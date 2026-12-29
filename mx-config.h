@@ -101,9 +101,6 @@
 /* mx_fs_linepool_*() queue: max. 7-bit! */
 #define mx_LINEPOOL_QUEUE_MAX 2
 
-/* Our I/O buffer size */
-#define mx_BUFFER_SIZE (BUFSIZ >= (1u << 13) ? BUFSIZ : (1u << 14))
-
 /* Default *mime-encoding* as enum mx_mime_enc; ONLY one of _B64, _QP, _8B */
 #define mx_MIME_DEFAULT_ENCODING mx_MIME_ENC_QP
 

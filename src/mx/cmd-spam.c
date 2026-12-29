@@ -49,9 +49,7 @@ su_EMPTY_FILE()
 #include "su/code-in.h"
 
 /* This is chosen rather arbitrarily.  It must be able to swallow the first line of a rate response */
-#if mx_BUFFER_SIZE < 1024
-# error *spam-interface* mx_BUFFER_SIZE constraints are not matched
-#endif
+#define a_SPAM_BUFSIZE (su_PAGE_SIZE * 2)
 
 enum a_spam_action{
 	a_SPAM_RATE,
@@ -106,7 +104,7 @@ struct a_spam_vc{
 	u8 vc__pad[2];
 	boole (*vc_act)(struct a_spam_vc *);
 	void (*vc_dtor)(struct a_spam_vc *);
-	char *vc_buffer; /* I/O buffer, mx_BUFFER_SIZE bytes */
+	char *vc_buffer; /* I/O buffer, a_SPAM_BUFSIZE bytes */
 	uz vc_mno; /* Current message number */
 	struct message *vc_mp; /* Current message */
 	FILE *vc_ifp; /* Input stream on .vc_mp */
@@ -196,7 +194,7 @@ a_spam_action(enum a_spam_action sa, int *ip){
 		maxsize = SPAM_MAXSIZE;
 
 	/* Finally get an I/O buffer */
-	vc.vc_buffer = su_AUTO_ALLOC(mx_BUFFER_SIZE);
+	vc.vc_buffer = su_AUTO_ALLOC(a_SPAM_BUFSIZE);
 
 	skipped = cnt = 0;
 	if(vc.vc_progress){
@@ -680,7 +678,7 @@ a_spam_cf_interact(struct a_spam_vc *vcp){
 	for(size = vcp->vc_mp->m_size; size > 0;){
 		uz i;
 
-		i = fread(vcp->vc_buffer, 1, MIN(size, mx_BUFFER_SIZE), vcp->vc_ifp);
+		i = fread(vcp->vc_buffer, 1, MIN(size, a_SPAM_BUFSIZE), vcp->vc_ifp);
 		if(i == 0){
 			if(ferror(vcp->vc_ifp))
 				state |= a_ERRORS;
@@ -718,18 +716,19 @@ jtail:
 		if(!(state & a_ERRORS) && vcp->vc_action == a_SPAM_RATE && !(state & (a_JUMPED | a_ERRORS))){
 			sz i;
 
-			i = read(S(int,c2p[0]), vcp->vc_buffer, mx_BUFFER_SIZE - 1);
+			i = read(S(int,c2p[0]), vcp->vc_buffer, a_SPAM_BUFSIZE);
 			if(i > 0){
-				vcp->vc_buffer[i] = '\0';
-				if((cp = su_cs_find_c(vcp->vc_buffer, NETNL[0])) == NIL &&
-						(cp = su_cs_find_c(vcp->vc_buffer, NETNL[1])) == NIL){
+				cp = su_mem_find(vcp->vc_buffer, NETNL[0], i);
+				if(cp == NIL)
+					cp = su_mem_find(vcp->vc_buffer, NETNL[1], i);
+				if(cp == NIL){
 					n_err(_("%s`%s': program generates too much output: %s\n"),
 						vcp->vc_esep, a_spam_cmds[vcp->vc_action],
 						n_shexp_quote_cp(scfp->cf_cmd, FAL0));
 					state |= a_ERRORS;
 				}else{
 					scfp->cf_result = su_cs_dup_cbuf(vcp->vc_buffer, P2UZ(cp - vcp->vc_buffer), 0);
-/* FIXME consume child output until EOF??? */
+/* TODO consume child output until EOF??? */
 				}
 			}else if(i != 0)
 				state |= a_ERRORS;

@@ -1329,7 +1329,7 @@ jredo:
 		lpep = tmp->fsle_last;
 
 		if((vp = tmp->fsle_dat) != NIL){
-			if(completely > FAL0 && tmp->fsle_size <= MAX(mx_BUFFER_SIZE, mx_LINESIZE)){
+			if(completely > FAL0 && tmp->fsle_size <= MAX(su_PAGE_SIZE * 2, mx_LINESIZE)){
 				--completely;
 				tmp->fsle_last = a_fs_lpool_free;
 				a_fs_lpool_free = tmp;
