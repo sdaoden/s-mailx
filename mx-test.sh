@@ -11985,7 +11985,7 @@ _EOT
 
 t_rfc2231() { #{{{
 	# (after attachments) 
-	t_prolog "${@}"
+	t_prolog "$@"
 
 	t1="ma'ger.txt"
 	t2="mä'ger.txt"
@@ -12013,28 +12013,28 @@ t_rfc2231() { #{{{
 		> "$t10"
 	)
 
-	echo bla | ${MAILX} ${ARGS} ${ADDARG_UNI} \
+	echo bla | $MAILX $ARGS $ADDARG_UNI \
 		-a "./ttt/$t1" -a "./ttt/$t2" -a "./ttt/$t3" -a "./ttt/$t4" -a ./ttt/"$t5" \
 		-a ./ttt/"$t6" -a "./ttt/$t7" -a ./ttt/"$t8" -a ./ttt/"$t9" -a ./ttt/"$t10" \
-		./t1 >${E0} 2>&1
+		./t1 >$E0 2>&1
 	cke0 1 0 ./t1 '581890207 3426'
 
-	echo bla | ${MAILX} ${ARGS} ${ADDARG_UNI} \
+	echo bla | $MAILX $ARGS $ADDARG_UNI \
 		-S charset-7bit=not-ascii \
 		-a "./ttt/$t1" -a "./ttt/$t2" -a "./ttt/$t3" -a "./ttt/$t4" -a ./ttt/"$t5" \
 		-a ./ttt/"$t6" -a "./ttt/$t7" -a ./ttt/"$t8" -a ./ttt/"$t9" -a ./ttt/"$t10" \
-		./t1-notascii >${E0} 2>&1
+		./t1-notascii >$E0 2>&1
 	cke0 1-notascii 0 ./t1-notascii '2517219442 3487'
 
 	# `resend' test, reusing $MBOX
-	printf "Resend ./t2\nx\n" | ${MAILX} ${ARGS} -Rf ./t1 >${E0} 2>&1
+	printf "Resend ./t2\nx\n" | $MAILX $ARGS -Rf ./t1 >$E0 2>&1
 	cke0 2 0 ./t2 '581890207 3426'
 
-	printf "resend ./t3\nx\n" | ${MAILX} ${ARGS} -Rf ./t1 >${E0} 2>&1
+	printf "resend ./t3\nx\n" | $MAILX $ARGS -Rf ./t1 >$E0 2>&1
 	cke0 3 0 ./t3 '3123904690 3471'
 
 	#{{{ And a primitive test for reading messages with invalid parameters
-	${cat} << '_EOT' > ./t.inv
+	$cat << '_EOT' > ./t.inv
 From a@b.invalid Wed May 15 12:43:00 2018
 MIME-Version: 1.0
 Content-Type: multipart/mixed; boundary="1"
@@ -12043,14 +12043,14 @@ This is a multi-part message in MIME format.
 --1
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: quoted-printable
+Content-Disposition: inline; filename*1="on"; filename*2="em";
 
-foo
+fo
 --1
-Content-Type: text/plain; name*17="na"; name*18="me-c-t"
+Content-Type: text/plain; name*0="no"; name*1="me"
 Content-Transfer-Encoding: 7bit
-Content-Disposition: inline
 
-bar
+ba
 --1--
 
 From a@b.invalid Wed May 15 12:43:00 2018
@@ -12059,18 +12059,19 @@ Content-Type: multipart/mixed; boundary="2"
 
 This is a multi-part message in MIME format.
 --2
-Content-Type: text/plain; charset=UTF-8
+Content-Type: text/plain; charset=UTF-8; name*17="on"; name*18="em"
 Content-Transfer-Encoding: quoted-printable
 
-foo
+fo
 --2
-Content-Type: text/plain; name*17="na"; name*18="me-c-t"
+Content-Type: text/plain
 Content-Transfer-Encoding: 7bit
 Content-Disposition: inline;
-  filename*0="na";
- filename*998999999999999999999999999999="me-c-d"
+	;
+ filename*499="me";
+  filename*0="no";
 
-bar
+ba
 --2--
 
 From a@b.invalid Wed May 15 12:43:00 2018
@@ -12080,16 +12081,18 @@ Content-Type: multipart/mixed; boundary="3"
 This is a multi-part message in MIME format.
 --3
 Content-Type: text/plain; charset=UTF-8
+Content-Disposition: inline;
+ filename*0="on";
+ filename*500000000000="em";
 Content-Transfer-Encoding: quoted-printable
 
-foo
+fo
 --3
-Content-Type: text/plain; name*17="na"; name*18="me-c-t"
+Content-Type: text/plain; name*20="e"; name*18="m"; name*18="z"; name*14="n";name*16="o";
 Content-Transfer-Encoding: 7bit
 Content-Disposition: inline;
- filename*0="na"; filename*998="me-c-d"
 
-bar
+ba
 --3--
 _EOT
 	#}}}
@@ -12097,10 +12100,10 @@ _EOT
 		\\headerpick type ignore Content-Type Content-Disposition
 		\\type 1 2 3
 		\\xit
-		' | ${MAILX} ${ARGS} -Rf ./t.inv > ./t4 2>${EX}
-	ck 4 0 ./t4 '1003858254 875' '3713266499 473'
+		' | $MAILX $ARGS -Rf ./t.inv > ./t4 2>$EX
+	ck 4 0 ./t4 '4208054771 885' '3379123107 535'
 
-	t_epilog "${@}"
+	t_epilog "$@"
 } #}}}
 
 t_mimetype() { #{{{

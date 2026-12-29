@@ -45,9 +45,7 @@
 /*#define NYD2_ENABLE*/
 #include "su/code-in.h"
 
-struct a_mpm_rfc2231_joiner {
-	struct a_mpm_rfc2231_joiner *rj_next;
-	u32 rj_no; /* Continuation number */
+struct a_mpm_rfc2231_joiner{
 	u32 rj_len; /* of useful data in .rj_dat */
 	u32 rj_val_off; /* Start of value data therein */
 	u32 rj_cs_len; /* Length of charset part */
@@ -56,7 +54,7 @@ struct a_mpm_rfc2231_joiner {
 	char const *rj_dat;
 };
 
-struct a_mpm_builder {
+struct a_mpm_builder{
 	struct a_mpm_builder *mpb_next;
 	struct str *mpb_result;
 	u32 mpb_level; /* of recursion (<-> continuation number) */
@@ -152,7 +150,7 @@ static s8 a_mpm_value_trim(struct str *result, char const *start, char const **e
 /* mime_param_get() found the desired parameter but it seems to use RFC 2231 extended syntax: perform full RFC 2231
  * parsing starting at this point.  Note that _join() returns is-error */
 static char *a_mpm_rfc2231_param_parse(char const *param, uz plen, char const *hbp);
-static boole a_mpm__rfc2231_join(struct a_mpm_rfc2231_joiner *head, char **result, char const **emsg);
+static boole a_mpm__rfc2231_join(struct a_mpm_rfc2231_joiner **array, uz atop, char **result, char const **emsg);
 
 /* Recursive parameter builder.
  * Prepares a portion of output in self->mpb_buf; once >mpb_value is worked completely the deepmost level joins the
@@ -270,19 +268,22 @@ static char *
 a_mpm_rfc2231_param_parse(char const *param, uz plen, char const *hbp){
 	/* TODO Do it for real and unite with mime_param_get() */
 	struct str xval;
-	uz i;
-	struct a_mpm_rfc2231_joiner *head, *np;
+	uz atop, i;
+	struct a_mpm_rfc2231_joiner **array, *np;
 	char const *emsg, *hbp_base, *cp;
 	char *rv, *eptr, c, nobuf[32];
 	boole errors;
+	void *lofi_snap;
 	NYD2_IN;
 
 	/* Got called by mime_param_get() after a param name match that involved "*", so jump to the matching code */
+	lofi_snap = su_mem_bag_lofi_snap_create(su_MEM_BAG_SELF);
 	errors = FAL0;
 	rv = NIL;
 	emsg = NIL;
-	head = NIL;
 	hbp_base = hbp;
+	array = NIL;
+	atop = 0;
 
 	goto jumpin;
 	for(; *hbp != '\0'; hbp_base = hbp){
@@ -293,8 +294,10 @@ a_mpm_rfc2231_param_parse(char const *param, uz plen, char const *hbp){
 			hbp += plen;
 			while(su_cs_is_white(*hbp))
 				++hbp;
-			if(*hbp++ != '*')
+			if(*hbp++ != '*'){
+				emsg = N_("expected asterisk *");
 				goto jerr;
+			}
 
 			/* RFC 2231 extensions: "NAME[*DIGITS][*]=", where "*DIGITS" indicates parameter continuation
 			 * and the lone asterisk "*" percent encoded values -- if encoding is used the "*0" or lone
@@ -338,7 +341,7 @@ jeeqaaster:
 				}
 			}else{
 				/* In continuation mode that is an error, however */
-				if(head != NIL){
+				if(array != NIL){
 					emsg = N_("missing continuation sequence number");
 					goto jerr;
 				}
@@ -350,28 +353,20 @@ jeeqaaster:
 				i = 0;
 			}
 
-			/* Create new node and insert it sorted; should be faster than creating an unsorted list and
-			 * sorting it after parsing */
-			np = su_ALLOC(sizeof *np);
-			np->rj_next = NIL;
-			np->rj_no = S(u32,i);
+			if(array == NIL)
+				array = su_LOFI_TCALLOC(struct a_mpm_rfc2231_joiner*, MIME_PARAM_RFC2231_LIMIT);
+
+			np = su_LOFI_ALLOC(sizeof *np);
 			np->rj_is_enc = (c == '*');
 			np->rj_val_off = np->rj_cs_len = 0;
 
-			if(head == NIL)
-				head = np;
-			else if(i < head->rj_no){
-				np->rj_next = head;
-				head = np;
+			if(LIKELY(array[i] == NIL)){
+				array[i] = np;
+				atop = MAX(atop, i);
 			}else{
-				struct a_mpm_rfc2231_joiner *l, *x;
-
-				for(l = NIL, x = head; x != NIL && i > x->rj_no;)
-					l = x, x = x->rj_next;
-				if(x != NIL)
-					np->rj_next = x;
-				ASSERT(l != NIL);
-				l->rj_next = np;
+				if(!errors)
+					emsg = N_("duplicate sequence number");
+				errors |= TRU1;
 			}
 
 			switch(a_mpm_value_trim(&xval, hbp, &cp)){
@@ -401,7 +396,7 @@ jeeqaaster:
 			if(np->rj_is_enc && (eptr = su_mem_find(xval.s, '\'', xval.l)) != NIL){
 				np->rj_cs_len = P2UZ(eptr - xval.s);
 				if((eptr = su_mem_find(&eptr[1], '\'', xval.l - np->rj_cs_len - 1)) == NIL){
-					emsg = N_("faulty RFC 2231 parameter extension");
+					emsg = N_("faulty parameter extension");
 					goto jerr;
 				}
 				np->rj_val_off = P2UZ(++eptr - xval.s);
@@ -411,38 +406,30 @@ jeeqaaster:
 		}else
 			hbp = a_mpm_skip(hbp);
 	}
-	ASSERT(head != NIL); /* (always true due to jumpin:, but..) */
+	ASSERT(array != NIL);
 
-	errors |= a_mpm__rfc2231_join(head, &rv, &emsg);
+	errors |= a_mpm__rfc2231_join(array, atop, &rv, &emsg);
 	if(errors /*&& (n_poption & n_PO_D_V)*/){
 		/* TODO should set global flags so that at the end of an operation
 		 * TODO (for a message) a summary can be printed: faulty MIME, xy */
 		if(emsg == NIL)
 			emsg = N_("multiple causes");
-		n_err(_("Message had MIME errors: %s\n"), V_(emsg));
+		n_err(_("Message had RFC 2231 MIME errors: %s\n"), V_(emsg));
 	}
 
 jleave:
+	su_mem_bag_lofi_snap_gut(su_MEM_BAG_SELF, lofi_snap);
+
 	NYD2_OU;
 	return rv;
-
 jerr:
-	while((np = head) != NIL){
-		head = np->rj_next;
-		su_FREE(np);
-	}
-
-	/*if(n_poption & n_PO_D_V)*/{
-		if(emsg == NIL)
-			emsg = N_("expected asterisk *");
-		n_err(_("Faulty RFC 2231 MIME parameter value: %s: %s\nNear: %s\n"), param, V_(emsg), hbp_base);
-	}
-	rv = NIL;
+	ASSERT(emsg != NIL && rv == NIL);
+	n_err(_("Faulty RFC 2231 MIME parameter value: %s: %s\n   Near: %s\n"), param, V_(emsg), hbp_base);
 	goto jleave;
 }
 
 static boole
-a_mpm__rfc2231_join(struct a_mpm_rfc2231_joiner *head, char **result, char const **emsg){
+a_mpm__rfc2231_join(struct a_mpm_rfc2231_joiner **array, uz atop, char **result, char const **emsg){
 	enum a_flags{
 		a_NONE = 0,
 		a_HAVE_ENC = 1u<<0,
@@ -452,39 +439,50 @@ a_mpm__rfc2231_join(struct a_mpm_rfc2231_joiner *head, char **result, char const
 	};
 
 	struct str sin, sou; /* TODO use real string as sou (builder) */
-	struct a_mpm_rfc2231_joiner *np;
 	char const *cp;
-	uz i;
-	u32 no;
 #ifdef mx_HAVE_ICONV
 	iconv_t fhicd;
 #endif
+	uz off, no, i;
+	struct a_mpm_rfc2231_joiner *np;
 	BITENUM(u32,a_flags) f;
 	NYD2_IN;
 
-	f = a_NONE;
+	f = (*emsg == NIL) ? a_NONE : a_ERRORS;
+	UNINIT(np, NIL);
+
+	for(off = 0; off <= atop; ++off)
+		if((np = array[off]) != NIL)
+			break;
+	if(off != 0){
+		if(!(f & a_ERRORS))
+			*emsg = N_("first parameter value chunk number is not 0");
+		f |= a_ERRORS;
+	}
 
 #ifdef mx_HAVE_ICONV
 	UNINIT(fhicd, R(iconv_t,-1));
 
-	if(head->rj_is_enc && !ok_blook(iconv_disable)){
+	if(np->rj_is_enc && !ok_blook(iconv_disable)){
 		f |= a_HAVE_ENC;
-		if(head->rj_cs_len == 0){
+		if(np->rj_cs_len == 0){
 			/* It is an error if the character set is not set, the language alone cannot convert
 			 * characters, let aside that we don't use it at all */
-			*emsg = N_("MIME RFC 2231 invalidity: missing character set\n");
+			if(!(f & a_ERRORS))
+				*emsg = N_("invalidi: missing character set\n");
 			f |= a_ERRORS;
 		}else{
 			char const *tcs;
 
 			tcs = ok_vlook(ttycharset);
-			cp = n_iconv_norm_name(savestrbuf(head->rj_dat, head->rj_cs_len), TRU1);
+			cp = n_iconv_norm_name(savestrbuf(np->rj_dat, np->rj_cs_len), TRU1);
 			/* XXX In mime.c we do iconv'ert anyway to catch errors? */
 			if(su_cs_cmp(tcs, cp)){
 				if((fhicd = n_iconv_open(tcs, cp)) != R(iconv_t,-1))
 					f |= a_HAVE_ICONV;
 				else{
-					*emsg = N_("necessary character set conversion missing");
+					if(!(f & a_ERRORS))
+						*emsg = N_("necessary character set conversion missing");
 					f |= a_ERRORS;
 				}
 			}
@@ -492,25 +490,17 @@ a_mpm__rfc2231_join(struct a_mpm_rfc2231_joiner *head, char **result, char const
 	}
 #endif /* mx_HAVE_ICONV */
 
-	if(head->rj_no != 0){
-		if(!(f & a_ERRORS))
-			*emsg = N_("First RFC 2231 parameter value chunk number is not 0");
-		f |= a_ERRORS;
-	}
-
-	for(sou.s = NIL, sou.l = 0, no = 0; (np = head) != NIL; su_FREE(np)){
-		head = np->rj_next;
-
-		if(np->rj_no != no++){
+	for(sou.s = NIL, sou.l = 0, no = off; np != NIL;){
+		if(off != no++){
 			if(!(f & a_ERRORS))
-				*emsg = N_("RFC 2231 parameter value chunks are not contiguous");
+				*emsg = N_("parameter value chunks are not contiguous");
 			f |= a_ERRORS;
 		}
 
 		/* RFC 2231 allows such info only in first continuation, and MUSTs the first to be encoded, then */
 		if(/*np->rj_is_enc &&*/ np->rj_val_off > 0 && (f & (a_HAVE_ENC | a_SEEN_ANY)) != a_HAVE_ENC){
 			if(!(f & a_ERRORS))
-				*emsg = N_("invalid redundant RFC 2231 charset/language ignored");
+				*emsg = N_("invalid redundant charset/language ignored");
 			f |= a_ERRORS;
 		}
 		f |= a_SEEN_ANY;
@@ -531,7 +521,7 @@ a_mpm__rfc2231_join(struct a_mpm_rfc2231_joiner *head, char **result, char const
 
 					if(i < 3 || (cc = n_c_from_hex_base16(cp)) < 0){
 						if(!(f & a_ERRORS))
-							*emsg = N_("invalid RFC 2231 percent encoded sequence");
+							*emsg = N_("invalid percent encoded sequence");
 						f |= a_ERRORS;
 						goto jhex_putc;
 					}
@@ -550,6 +540,10 @@ jhex_putc:
 
 			su_LOFI_FREE(sin.s);
 		}
+
+		for(np = NIL; ++off <= atop;)
+			if((np = array[off]) != NIL)
+				break;
 	}
 
 	/* And add character set conversion on top as necessary.  RFC 2231 is pragmatic: encode only mentions percent
@@ -562,13 +556,13 @@ jhex_putc:
 	 * that a single character-set conversion run over the final, joined, partially percent-decoded value should be
 	 * sufficient */
 #ifdef mx_HAVE_ICONV
-	if(f & a_HAVE_ICONV){
+	if(sou.l > 0 && (f & a_HAVE_ICONV)){
 		ASSERT(!ok_blook(iconv_disable));
 		sin.s = NIL;
 		sin.l = 0;
 		if(n_iconv_str(fhicd, n_ICONV_UNIDEFAULT, &sin, &sou, NIL) != 0){
 			if(!(f & a_ERRORS)) /* XXX will not be reported with _UNIDFEFAULT */
-				*emsg = N_("character set conversion failed on value");
+				*emsg = N_("character set conversion failed");
 			f |= a_ERRORS;
 		}
 		su_FREE(sou.s);
@@ -578,9 +572,11 @@ jhex_putc:
 	}
 #endif
 
-	su_mem_copy(*result = su_AUTO_ALLOC(sou.l +1), sou.s, sou.l +1);
+	i = sou.l +1;
+	su_mem_copy(*result = su_AUTO_ALLOC(i), (i == 1 ? su_empty : sou.s), i);
 
-	su_FREE(sou.s);
+	if(sou.s != NIL)
+		su_FREE(sou.s);
 
 	NYD2_OU;
 	return ((f & a_ERRORS) != 0);
