@@ -1,10 +1,10 @@
-[-- Message  1 -- 18 lines, 403 bytes --]:
+[-- Message  1 -- 18 lines, 422 bytes --]:
 From a@b.invalid Wed May 15 12:43:00 2018
 MIME-Version: 1.0
 Status: R
 
 
-[-- #1.1 5/150 text/plain, utf-8 --]
+[-- #1.1 5/169 text/plain, utf-8 --]
 [-- onem --]
 Content-Transfer-Encoding: quoted-printable
 
@@ -34,7 +34,7 @@ Content-Transfer-Encoding: 7bit
 
 ba
 
-[-- Message  3 -- 20 lines, 483 bytes --]:
+[-- Message  3 -- 20 lines, 514 bytes --]:
 From a@b.invalid Wed May 15 12:43:00 2018
 MIME-Version: 1.0
 Status: R
@@ -45,7 +45,7 @@ Content-Transfer-Encoding: quoted-printable
 
 fo
 
-[-- #1.2 5/154 text/plain, 7bit --]
+[-- #1.2 5/185 text/plain, 7bit --]
 [-- nome --]
 Content-Transfer-Encoding: 7bit
 
